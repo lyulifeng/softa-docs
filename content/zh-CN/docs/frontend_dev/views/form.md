@@ -462,6 +462,8 @@ HR SaaS 表单中，详情页通常应优先 `readOnly` 而非 `disabled`。
 - 可编辑单元格限于 `<RelationTable><Field /></RelationTable>` 声明的列与可编辑关联模型字段的交集
 - 行内编辑仅在本地表模式可用（`!isPaged` 或远程条件未满足）
 - 行级 `required` / `readonly` 条件针对当前关联行评估，`scope="relation-table"`
+- 一次只编辑一行：点 "Add new line" 或点另一行之前，先按表单的规则检查正在编辑的行（对它可编辑的单元格调用 `trigger`，由下文第 2 层判断该行的必填列、条件和值域）。不通过时，出错的单元格显示原因，第一个滚动到视野内（`revealFieldControl`），这一行仍是正在编辑的行；删除这一行始终可以。iOS、Android 的明细行弹层也是这样。回到父表单自己的字段不受阻拦：在那里留下没填完的行，由保存时一并拒绝
+- 行内编辑的表和有 `formView` 的表一样，表单知道其关联模型（计划遍历器把它记入 `relatedMetaModelsByPath`），各行按该模型读取和校验
 - 行级 `Field.onChange` 远程联动也在 `scope="relation-table"` 运行，且仅 patch 当前关联行
 - `RelationTable.pageSize` 仅影响分页关联表（`isPaged`）
 
@@ -769,7 +771,7 @@ export default function UserProfileFormPage() {
 ModelForm 交给 react-hook-form 的 resolver 由三层组成，从内到外依次为：
 
 1. **字段级 schema** —— `buildZodObjectFromMetaModel`：类型结构、列自身的 `required`、`length` / `scale`，以及来自 `constraints` 的值域（`min` / `max` / `pattern`）；`.pick(displayedFieldNames)` 只保留屏幕上展示的字段；最后由页面的 `schemaBuilder` 包装。
-2. **`withFieldConstraintsResolver`** —— 作用于整行的元数据条件：`requiredWhen` / `invalidWhen`，以及按关联模型的约束（`relatedMetaModelsByPath`）校验 OneToMany 字段中的各行。已被 schema 拒绝的字段保留 schema 的错误信息。
+2. **`withFieldConstraintsResolver`** —— 作用于整行的元数据条件：`requiredWhen` / `invalidWhen`，以及按关联模型的约束和各列自身的 `required`（`relatedMetaModelsByPath`）校验 OneToMany 字段中的各行；指回父记录的那一列不校验，由服务端填。已被 schema 拒绝的字段保留 schema 的错误信息。
 3. **`withFieldConditionResolver`** —— 剔除被页面级 `hidden` 条件移除的字段上的错误。
 
 浏览器自带的校验已关闭（`<form>` 以及 `DialogForm` / `WizardDialog` 上设置了 `noValidate`）：数字字段会把 `min` / `max` 渲染到 input 上供步进按钮使用，若不关闭，原生校验会在 resolver 运行前用浏览器气泡拦下提交，拒绝提示 toast 和字段聚焦就都不会发生。

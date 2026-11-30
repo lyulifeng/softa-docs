@@ -462,6 +462,8 @@ Inline edit behavior (`OneToMany`, without `formView`):
 - editable cells are limited to declared `<RelationTable><Field /></RelationTable>` columns intersected with editable related-model fields
 - inline edit is available only in local table mode (`!isPaged` or remote conditions not met)
 - row-level `required` / `readonly` conditions evaluate against the current relation row with `scope="relation-table"`
+- one row at a time: "Add new line" and a click on another row first ask the form's rules about the row being edited (`trigger` on its editable cells — layer 2 below judges the row's required columns, its conditions and its value domain). If it fails, the failing cells show why, the first is brought into view (`revealFieldControl`), and that row stays the one being edited; deleting it is always allowed. The row sheet on iOS and Android does the same. Moving to the parent form's own fields is not held up: a row left incomplete there is refused by Save with the rest
+- the related model is known to the form for an inline table as for one with a `formView` (the plan walker records it in `relatedMetaModelsByPath`), so its rows are read and judged by it
 - row-level `Field.onChange` remote linkage also runs in `scope="relation-table"` and only patches the current relation row
 - `RelationTable.pageSize` only affects paged relation tables (`isPaged`)
 
@@ -769,7 +771,7 @@ Frontend `ModelForm` defaults to incremental submit (`PatchType` map) to avoid f
 The resolver ModelForm hands to react-hook-form is three layers, innermost first:
 
 1. **Field-level schema** — `buildZodObjectFromMetaModel`: type shape, the column's own `required`, `length` / `scale`, and the value domain from `constraints` (`min` / `max` / `pattern`); `.pick(displayedFieldNames)` keeps only what is on screen; then the page's `schemaBuilder` wraps it.
-2. **`withFieldConstraintsResolver`** — the metadata conditions over the whole row: `requiredWhen` / `invalidWhen`, and the rows of a OneToMany field judged by the related model's constraints (`relatedMetaModelsByPath`). A field the schema already rejected keeps the schema's message.
+2. **`withFieldConstraintsResolver`** — the metadata conditions over the whole row: `requiredWhen` / `invalidWhen`, and the rows of a OneToMany field judged by the related model's constraints and its columns' own `required` (`relatedMetaModelsByPath`; the column pointing back at the parent is left out, the server fills it). A field the schema already rejected keeps the schema's message.
 3. **`withFieldConditionResolver`** — prunes errors on fields a page-level `hidden` condition removed.
 
 The browser's own validation is off (`noValidate` on the `<form>`, and on `DialogForm` / `WizardDialog`): a number field renders its `min` / `max` on the input for the spinner, and native validation would otherwise block the submit with a browser bubble before the resolver runs, so the rejection toast and the field focus never happen.

@@ -105,11 +105,11 @@ Common uses of a template's preferred server: marketing templates through a prov
 
 ### Connection reuse and authentication
 
-- **Sender**: the from address and name come from the server configuration (its from address, or the username when it has none), read at each send.
+- **Sender**: the from address and name come from the server configuration (its from address, or the username when it has none), read at each send. The from address must be one the login account is allowed to send as, or the server refuses the mail (for example `501 5.5.4 You are not allowed to send from this address`); leave it empty when it is the same as the username. The from name is only the display name recipients see and does not affect whether the mail goes out. After correcting the configuration, retry the failed records: a retry sends with the new configuration.
 - **When changes take effect**: at once, on save. Server configs are cached in Redis for 5 minutes, but every write, a save in the admin UI included, evicts that server's entry and its owner's default when it commits.
 - **Connection reuse**: consecutive mail through the same server reuses the logged-in connection, so the TCP connection, the TLS handshake and AUTH happen only once. When a server does not accept a second message on the same connection, turn off `connectionReuseEnabled` on its config (on by default), and each message through it opens and closes its own connection.
 - **Authentication**: user name and password. Where a provider takes an API key as the SMTP credential (SendGrid, Amazon SES, Postmark, Mailgun), put the key in the password. Where the mailbox has two-step verification, use an app password issued by the mailbox provider. A self-hosted MTA (such as Stalwart or Postfix) takes its account and password as usual.
-- **Connectivity test**: `POST /MailSendServerConfig/testConnectivity?id=` (for a platform server, `POST /PlatformMailSendServer/testConnectivity?id=`) opens a new connection with this server's settings and returns whether it could connect and log in.
+- **Connectivity test**: `POST /MailSendServerConfig/testConnectivity?id=` (for a platform server, `POST /PlatformMailSendServer/testConnectivity?id=`) opens a new connection with this server's settings and returns whether it could connect and log in; it sends nothing, so it cannot tell that the from address will be refused.
 
 <Dev title="SMTP connection pool and config cache">
 
@@ -341,7 +341,7 @@ There is no HTTP callback for receiving delivery events. For delivery events a p
 
 ## Status reference
 
-For the statuses of a **send record**, see [Send record statuses](./index#send-record-statuses). Mail records have a few more fields: `bounced` and `bounceCode` (written when a bounce arrives), `readReceiptReceived` and `readReceiptReceivedAt` (written when a read receipt arrives), `messageId` (the SMTP Message-ID, which bounces and receipts are matched by), `serverOwner` (`Tenant` / `Platform`: whose send server carried the mail, written on the first attempt), and `sentAt` and `sendDurationMs` (when the successful attempt was sent, and how long it took).
+For the statuses of a **send record**, see [Send record statuses](./index#send-record-statuses). Mail records have a few more fields: `bounced` and `bounceCode` (written when a bounce arrives), `readReceiptReceived` and `readReceiptReceivedAt` (written when a read receipt arrives), `messageId` (the SMTP Message-ID, which bounces and receipts are matched by), `serverOwner` (`Tenant` / `Platform`: whose send server carried the mail, written on the first attempt), `fromAddress` (the from address: written on the first attempt, then replaced by the address each send actually used, together with that send's outcome: sent, or the error code and message of a failure), and `sentAt` and `sendDurationMs` (when the successful attempt was sent, and how long it took).
 
 A tenant's send log page uses `TenantMailSendRecord` and lists only the records filed under the tenant, the platform's notices made for it included (security notices about its accounts, the sign-in codes and password resets of people with an account in that one company, subscription reminders): recipients, subject, template code, status, error code and reason, send time, bounce and read receipt, `serverOwner` and the like, with no bodies, template variables or attachments.
 

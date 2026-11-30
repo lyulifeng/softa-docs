@@ -105,11 +105,11 @@ List<Long> ids = messageService.sendMailBatch(List.of(
 
 ### 连接复用与认证
 
-- **发件人**：发件人地址和名称取自服务器配置（发件地址，没有时用用户名），每次发送时读取。
+- **发件人**：发件人地址和名称取自服务器配置（发件地址，没有时用用户名），每次发送时读取。发件地址必须是登录账号获准发信的地址，否则服务器拒收（如 `501 5.5.4 You are not allowed to send from this address`）；发件地址和用户名相同时不用填。发件名称只是收件人看到的显示名，不影响能否发出。改好配置后对失败的记录点重试即可，重试按新配置发出。
 - **修改何时生效**：保存后立即生效。服务器配置在 Redis 里缓存 5 分钟，但任何写入（管理界面的保存也一样）提交后都会清掉这台服务器的缓存和它所属方的默认项。
 - **连接复用**：经同一台服务器连续发信时复用已登录的连接，TCP 连接、TLS 握手和 AUTH 只做一次。某台服务器不接受同一个连接上的第二封信时，在它的配置上关掉 `connectionReuseEnabled`（默认开），经它的每封信各自开、关连接。
 - **认证**：用户名加密码。服务商把 API key 当 SMTP 凭证时（SendGrid、Amazon SES、Postmark、Mailgun），把 key 填在密码里；邮箱开了两步验证时，用邮箱服务商签发的应用密码。自建的 MTA（如 Stalwart、Postfix）照常用账号和密码。
-- **连通性测试**：`POST /MailSendServerConfig/testConnectivity?id=`（平台的服务器用 `POST /PlatformMailSendServer/testConnectivity?id=`）用这台服务器的设置开一个新连接，返回能否连上和登录。
+- **连通性测试**：`POST /MailSendServerConfig/testConnectivity?id=`（平台的服务器用 `POST /PlatformMailSendServer/testConnectivity?id=`）用这台服务器的设置开一个新连接，返回能否连上和登录；不发信，所以查不出发件地址被拒。
 
 <Dev title="SMTP 连接池与配置缓存">
 
@@ -341,7 +341,7 @@ public class ExchangeNdrRule implements MailClassificationRule {
 
 ## 状态参考
 
-**发送记录**的状态见[发送记录的状态](./index#发送记录的状态)。邮件另有几个字段：`bounced`、`bounceCode`（收到退信时写入），`readReceiptReceived`、`readReceiptReceivedAt`（收到已读回执时写入），`messageId`（SMTP 的 Message-ID，退信和回执靠它对上），`serverOwner`（`Tenant` / `Platform`：经谁的发件服务器发出，首次投递时写入），`sentAt` 和 `sendDurationMs`（成功那次的发送时间和耗时）。
+**发送记录**的状态见[发送记录的状态](./index#发送记录的状态)。邮件另有几个字段：`bounced`、`bounceCode`（收到退信时写入），`readReceiptReceived`、`readReceiptReceivedAt`（收到已读回执时写入），`messageId`（SMTP 的 Message-ID，退信和回执靠它对上），`serverOwner`（`Tenant` / `Platform`：经谁的发件服务器发出，首次投递时写入），`fromAddress`（发件地址：首次投递时写入，之后每次发送都改为这次实际使用的地址，和这次的结果一起写入：发送成功，或失败的错误码和错误信息），`sentAt` 和 `sendDurationMs`（成功那次的发送时间和耗时）。
 
 租户的发送记录页用 `TenantMailSendRecord`，只列本租户名下的记录，包括平台为本租户发的通知（本租户账户的安全通知、只在本公司有账户的人的登录验证码和重置密码、订阅提醒）：收件人、主题、模板 code、状态、错误码和原因、发送时间、退信和已读回执、`serverOwner` 等，不含正文、模板变量和附件。
 
